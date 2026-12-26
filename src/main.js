@@ -230,11 +230,20 @@ async function refreshSession() {
 }
 async function logout() { await supabase.auth.signOut(); await refreshSession(); showHome(); }
 
-if (!supabase) {
-  shell(`<section class="hero"><p class="eyebrow">SETUP REQUIRED</p><h1>DS Wheels is ready for configuration.</h1>
-  <p>Add your Supabase project URL and publishable/anon key to the local <code>.env</code> file, then restart the app.</p></section>`);
-} else {
-  await refreshSession();
-  supabase.auth.onAuthStateChange(async () => { await refreshSession(); });
-  showHome();
+async function initApp() {
+  if (!supabase) {
+    shell(`<section class="hero">
+    <p class="eyebrow">SETUP REQUIRED</p>
+    <h1>DS Wheels is ready for configuration.</h1>
+    <p>Add your Supabase project URL and publishable/anon key to the local <code>.env</code> file, then restart the app.</p>
+    </section>`);
+  } else {
+    await refreshSession();
+    supabase.auth.onAuthStateChange(async () => {
+      await refreshSession();
+    });
+    showHome();
+  }
 }
+
+initApp();
