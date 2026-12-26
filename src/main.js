@@ -199,6 +199,7 @@ async function showAdmin() {
 }
 
 
+
 async function loadAdminAds() {
   const target = document.querySelector('#adminAds');
   const status = document.querySelector('#status').value;
@@ -222,29 +223,35 @@ async function loadAdminAds() {
     return;
   }
 
-  const { data: bucketData } = supabase.storage
-    .from('vehicle-images')
-    .getPublicUrl('');
+  target.innerHTML = '<p>Preparing vehicle photos...</p>';
 
-  target.innerHTML = data.map(ad => {
-    const photos = (ad.image_urls || []).map(path => {
-      const { data: imageData } = supabase.storage
-        .from('vehicle-images')
-        .getPublicUrl(path);
+  const cards = await Promise.all(data.map(async ad => {
+    const paths = ad.image_urls || [];
 
-      return `<a href="${esc(imageData.publicUrl)}" target="_blank">
-        <img src="${esc(imageData.publicUrl)}"
-             alt="Vehicle photo"
-             style="width:180px;height:130px;object-fit:cover;border-radius:8px;margin:5px;">
-      </a>`;
-    }).join('');
+    const photos = await Promise.all(paths.map(async path => {
+      const { data: signed, error: imageError } =
+        await supabase.storage
+          .from('vehicle-images')
+          .createSignedUrl(path, 3600);
+
+      if (imageError || !signed?.signedUrl) {
+        return '<p class="muted">Photo could not be loaded.</p>';
+      }
+
+      return `
+        <a href="${esc(signed.signedUrl)}" target="_blank">
+          <img src="${esc(signed.signedUrl)}"
+               alt="Vehicle photo"
+               style="width:180px;height:130px;object-fit:cover;border-radius:8px;margin:5px;">
+        </a>
+      `;
+    }));
 
     return `
       <article class="admin-card">
         <div>
           <span class="tag">${esc(ad.category)}</span>
           <h3>${esc(ad.title)}</h3>
-
           <p><b>Brand:</b> ${esc(ad.brand || '')}</p>
           <p><b>Model:</b> ${esc(ad.model || '')}</p>
           <p><b>Variant:</b> ${esc(ad.variant || '')}</p>
@@ -261,7 +268,7 @@ async function loadAdminAds() {
 
           <h4>Vehicle Photos</h4>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            ${photos || '<p>No photos uploaded.</p>'}
+            ${photos.length ? photos.join('') : '<p>No photos uploaded.</p>'}
           </div>
         </div>
 
@@ -273,7 +280,9 @@ async function loadAdminAds() {
         </div>
       </article>
     `;
-  }).join('');
+  }));
+
+  target.innerHTML = cards.join('');
 
   target.querySelectorAll('[data-approve]').forEach(button => {
     button.onclick = () => changeStatus(button.dataset.approve, 'approved');
@@ -284,22 +293,6 @@ async function loadAdminAds() {
   });
 }
 
-async function changeStatus(id,status) {
-  const {error} = await supabase.from('ads').update({status}).eq('id',id);
-  if (error) notice(error.message,true);
-  else { notice(`Ad ${status}.`); await loadAdminAds(); }
-}
-
-async function refreshSession() {
-  if (!supabase) return;
-  const {data} = await supabase.auth.getSession();
-  session = data.session;
-  isAdmin = false;
-  if (session) {
-    const {data:adminData,error} = await supabase.rpc('is_ds_admin');
-    isAdmin = !error && adminData === true;
-  }
-}
 async function logout() { await supabase.auth.signOut(); await refreshSession(); showHome(); }
 
 async function initApp() {
