@@ -198,18 +198,90 @@ async function showAdmin() {
   await loadAdminAds();
 }
 
+
 async function loadAdminAds() {
   const target = document.querySelector('#adminAds');
   const status = document.querySelector('#status').value;
-  const {data,error} = await supabase.from('ads').select('*').eq('status',status).order('created_at',{ascending:false}).limit(100);
-  if (error) { target.innerHTML = `<p class="notice bad">${esc(error.message)}</p>`; return; }
-  if (!data?.length) { target.innerHTML = '<p class="muted">No ads in this status.</p>'; return; }
-  target.innerHTML = data.map(ad => `<article class="admin-card"><div><span class="tag">${esc(ad.category)}</span>
-    <h3>${esc(ad.title)}</h3><p>${esc([ad.brand,ad.model,ad.year,ad.city].filter(Boolean).join(' · '))}</p>
-    <p>${esc(ad.description || '')}</p><p class="muted">Seller: ${esc(ad.phone || '')} · Images: ${ad.image_urls?.length || 0}</p>
-    </div><div class="admin-actions">${status==='pending' ? `<button class="primary" data-approve="${ad.id}">Approve</button><button class="danger" data-reject="${ad.id}">Reject</button>` : ''}</div></article>`).join('');
-  target.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => changeStatus(b.dataset.approve,'approved'));
-  target.querySelectorAll('[data-reject]').forEach(b => b.onclick = () => changeStatus(b.dataset.reject,'rejected'));
+
+  target.innerHTML = 'Loading ads...';
+
+  const { data, error } = await supabase
+    .from('ads')
+    .select('*')
+    .eq('status', status)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error) {
+    target.innerHTML = `<p class="notice bad">${esc(error.message)}</p>`;
+    return;
+  }
+
+  if (!data?.length) {
+    target.innerHTML = '<p class="muted">No ads in this status.</p>';
+    return;
+  }
+
+  const { data: bucketData } = supabase.storage
+    .from('vehicle-images')
+    .getPublicUrl('');
+
+  target.innerHTML = data.map(ad => {
+    const photos = (ad.image_urls || []).map(path => {
+      const { data: imageData } = supabase.storage
+        .from('vehicle-images')
+        .getPublicUrl(path);
+
+      return `<a href="${esc(imageData.publicUrl)}" target="_blank">
+        <img src="${esc(imageData.publicUrl)}"
+             alt="Vehicle photo"
+             style="width:180px;height:130px;object-fit:cover;border-radius:8px;margin:5px;">
+      </a>`;
+    }).join('');
+
+    return `
+      <article class="admin-card">
+        <div>
+          <span class="tag">${esc(ad.category)}</span>
+          <h3>${esc(ad.title)}</h3>
+
+          <p><b>Brand:</b> ${esc(ad.brand || '')}</p>
+          <p><b>Model:</b> ${esc(ad.model || '')}</p>
+          <p><b>Variant:</b> ${esc(ad.variant || '')}</p>
+          <p><b>Year:</b> ${esc(ad.year || '')}</p>
+          <p><b>City:</b> ${esc(ad.city || '')}</p>
+          <p><b>Price:</b> Rs. ${Number(ad.price || 0).toLocaleString('en-PK')}</p>
+          <p><b>Mileage:</b> ${esc(ad.mileage_km || '')} km</p>
+          <p><b>Engine:</b> ${esc(ad.engine_cc || '')} cc</p>
+          <p><b>Transmission:</b> ${esc(ad.transmission || '')}</p>
+          <p><b>Fuel:</b> ${esc(ad.fuel_type || '')}</p>
+          <p><b>Condition:</b> ${esc(ad.condition || '')}</p>
+          <p><b>Phone:</b> ${esc(ad.phone || '')}</p>
+          <p><b>Description:</b> ${esc(ad.description || '')}</p>
+
+          <h4>Vehicle Photos</h4>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${photos || '<p>No photos uploaded.</p>'}
+          </div>
+        </div>
+
+        <div class="admin-actions">
+          ${status === 'pending' ? `
+            <button class="primary" data-approve="${ad.id}">Approve</button>
+            <button class="danger" data-reject="${ad.id}">Reject</button>
+          ` : ''}
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  target.querySelectorAll('[data-approve]').forEach(button => {
+    button.onclick = () => changeStatus(button.dataset.approve, 'approved');
+  });
+
+  target.querySelectorAll('[data-reject]').forEach(button => {
+    button.onclick = () => changeStatus(button.dataset.reject, 'rejected');
+  });
 }
 
 async function changeStatus(id,status) {
