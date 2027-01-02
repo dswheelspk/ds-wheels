@@ -235,8 +235,9 @@ async function loadAdminAds() {
           .createSignedUrl(path, 3600);
 
       if (imageError || !signed?.signedUrl) {
-        return '<p class="muted">Photo could not be loaded.</p>';
-      }
+  console.error('Image URL Error:', imageError);
+  return `<p class="notice bad">Photo Error: ${esc(imageError?.message || 'Signed URL unavailable')}</p>`;
+}
 
       return `
         <a href="${esc(signed.signedUrl)}" target="_blank">
